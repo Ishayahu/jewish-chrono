@@ -240,8 +240,9 @@ def budget_cycle(book, row):
             spent=book.num(spentcol,rn)
             rest=book.num(remaincol,rn)
             if not limit and not spent and not rest:continue
-            if abs((limit-spent)-rest)>Decimal('0.02'):
-                raise CalcError(f'{label} (row {rn}): remaining is {rest}, but budget - spent = {limit-spent}')
+            expected_rest=max(ZERO,limit-spent)
+            if abs(expected_rest-rest)>Decimal('0.02'):
+                raise CalcError(f'{label} (row {rn}): remaining is {rest}, but max(0, budget - spent) = {expected_rest}')
             name=norm(label)
             if name in names:raise CalcError(f'Duplicate category {name!r} in cycle A{row}')
             names.add(name)
