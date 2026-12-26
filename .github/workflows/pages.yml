@@ -94,7 +94,7 @@ jobs:
         run: |
           mkdir -p dist
           cp index.html .nojekyll dist/
-          cp -R src data christianity dist/
+          cp -R src data christianity language-atlas dist/
           cp -R finance dist/
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
