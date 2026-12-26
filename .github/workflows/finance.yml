@@ -53,7 +53,8 @@ jobs:
         run: |
           mkdir -p dist
           cp index.html .nojekyll dist/
-          cp -R src data christianity language-atlas dist/
+          cp -R src data christianity dist/
+          cp -R language-atlas dist/
           cp -R finance dist/
           rm -f dist/finance/build_encrypted.py
       - name: Configure GitHub Pages
