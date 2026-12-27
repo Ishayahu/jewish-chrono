@@ -1,0 +1,49 @@
+name: Lynx UTF-8 reproducer
+on:
+  push:
+    branches: [test/progressive-enhancement-baseline]
+    paths: ['.github/workflows/lynx-reproducer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y lynx links
+      - name: Isolate HTML elements
+        run: |
+          export LANG=C.UTF-8
+          mkdir -p report
+          python3 - <<'PY'
+          import subprocess, pathlib, json
+          cases = {
+              'text': 'Все авторы',
+              'link': '<a href="example.html">Все авторы</a>',
+              'ascii-select': '<select><option>All authors</option></select>',
+              'cyrillic-select': '<select><option>Все авторы</option></select>',
+              'topic-select': '<select><option>Все разделы</option></select>',
+              'label-select': '<label>Автор <select><option value="">Все авторы</option></select></label>',
+              'two-selects': '<label>Автор <select><option value="">Все авторы</option></select></label> <label>Раздел <select><option value="">Все разделы</option></select></label>',
+              'form': '<form><label>Поиск <input type="search"></label> <label>Автор <select><option value="">Все авторы</option></select></label> <label>Раздел <select><option value="">Все разделы</option></select></label></form>',
+          }
+          root = pathlib.Path('report').resolve()
+          results = []
+          for name, body in cases.items():
+              p = root / (name + '.html')
+              p.write_text('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Test</title></head><body>'+body+'</body></html>', encoding='utf-8')
+              for width in (40,80,120):
+                  for browser, args in [('lynx',['-dump','-nolist','-display_charset=UTF-8',f'-width={width}']),('links',['-dump','-codepage','UTF-8','-width',str(width)])]:
+                      raw = subprocess.check_output([browser,*args,p.as_uri()])
+                      (root / f'{name}-{browser}-{width}.txt').write_bytes(raw)
+                      decoded = raw.decode('utf-8',errors='surrogateescape')
+                      row = dict(case=name,browser=browser,width=width,invalid=[hex(ord(c)-0xdc00) for c in decoded if 0xdc80<=ord(c)<=0xdcff],output=decoded)
+                      results.append(row)
+                      print(json.dumps(row,ensure_ascii=True))
+          (root/'summary.json').write_text(json.dumps(results,ensure_ascii=True,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lynx-reproducer
+          path: report/
