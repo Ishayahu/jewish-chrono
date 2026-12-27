@@ -1,0 +1,58 @@
+name: Text browser baseline
+on:
+  push:
+    branches: [test/progressive-enhancement-baseline]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  text-browsers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y lynx links
+      - name: Capture text browser output
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LANG=C.UTF-8
+          mkdir -p text-browser-report
+          lynx -version > text-browser-report/lynx-version.txt
+          links -version > text-browser-report/links-version.txt
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/text-browser-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8765/christianity/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8765/christianity/ >/dev/null
+          for width in 40 80 120; do
+            for page in graph matrix; do
+              case "$page" in
+                graph) url=http://127.0.0.1:8765/christianity/ ;;
+                matrix) url=http://127.0.0.1:8765/christianity/matrix.html ;;
+              esac
+              lynx -dump -display_charset=UTF-8 -width="$width" "$url" > "text-browser-report/lynx-$page-$width.txt"
+              links -dump -codepage UTF-8 -width "$width" "$url" > "text-browser-report/links-$page-$width.txt"
+            done
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          report = []
+          for p in sorted(Path('text-browser-report').glob('*-*-*.txt')):
+              text = p.read_text(encoding='utf-8')
+              expected = 'Граф христианских расколов' if '-graph-' in p.name else 'Матрица богословских вопросов'
+              normalized = ' '.join(text.split())
+              assert expected in normalized, f'Missing page heading: {p}'
+              report.append({'file': p.name, 'characters': len(text), 'loading_placeholder': 'Загрузка' in text})
+          assert len(report) == 12, report
+          Path('text-browser-report/summary.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: text-browser-baseline
+          path: text-browser-report/
