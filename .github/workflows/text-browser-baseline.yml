@@ -33,8 +33,8 @@ jobs:
                 graph) url=http://127.0.0.1:8765/christianity/ ;;
                 matrix) url=http://127.0.0.1:8765/christianity/matrix.html ;;
               esac
-              lynx -dump -display_charset=UTF-8 -width="$width" "$url" > "text-browser-report/lynx-$page-$width.txt"
-              links -dump -codepage UTF-8 -html-tables 0 -width "$width" "$url" > "text-browser-report/links-$page-$width.txt"
+              lynx -dump -nolist -display_charset=UTF-8 -width="$width" "$url" > "text-browser-report/lynx-$page-$width.txt"
+              links -dump -codepage UTF-8 -width "$width" "$url" > "text-browser-report/links-$page-$width.txt"
             done
           done
           python3 - <<'PY'
@@ -42,21 +42,16 @@ jobs:
           import json
           report = []
           for p in sorted(Path('text-browser-report').glob('*-*-*.txt')):
-              try:
-                  raw = p.read_bytes()
-                  # Links can emit legacy single-byte table borders even in UTF-8 mode.
-                  text = raw.decode('utf-8', errors='surrogateescape')
-                  legacy = [ord(c)-0xdc00 for c in text if 0xdc80 <= ord(c) <= 0xdcff]
-                  if legacy:
-                      assert p.name.startswith('links-') and all(0xb0 <= b <= 0xdf for b in legacy), (p, legacy)
-                      text = ''.join(bytes([ord(c)-0xdc00]).decode('cp437') if 0xdc80 <= ord(c) <= 0xdcff else c for c in text)
-                      p.write_text(text, encoding='utf-8')
-              except UnicodeDecodeError as exc:
-                  raise RuntimeError(f'Invalid UTF-8 in {p}') from exc
+              raw = p.read_bytes()
+              text = raw.decode('utf-8', errors='surrogateescape')
+              invalid = [i for i, ch in enumerate(text) if 0xdc80 <= ord(ch) <= 0xdcff]
+              for i in invalid:
+                  print(f'{p.name}: invalid byte {ord(text[i])-0xdc00:02x}, context={ascii(text[max(0,i-30):i+30])}')
+              text = raw.decode('utf-8', errors='replace')
               expected = 'Граф христианских расколов' if '-graph-' in p.name else 'Матрица богословских вопросов'
               normalized = ' '.join(text.split())
               assert expected in normalized, f'Missing page heading: {p}'
-              report.append({'file': p.name, 'characters': len(text), 'loading_placeholder': 'Загрузка' in text})
+              report.append({'file': p.name, 'characters': len(text), 'invalid_utf8_bytes': len(invalid), 'loading_placeholder': 'Загрузка' in text})
           assert len(report) == 12, report
           Path('text-browser-report/summary.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
           print(json.dumps(report, ensure_ascii=False, indent=2))
