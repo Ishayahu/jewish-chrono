@@ -4,7 +4,8 @@ on:
     branches: [test/progressive-enhancement-baseline]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+  actions: read
 jobs:
   baseline:
     runs-on: ubuntu-24.04
@@ -13,18 +14,46 @@ jobs:
         working-directory: tests/browser
     steps:
       - uses: actions/checkout@v4
+      - name: Check for frozen references
+        id: refs
+        run: |
+          if test -f specs/baseline.spec.cjs-snapshots/graph-chromium-linux.png; then
+            echo "missing=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.refs.outputs.missing == 'true'
+        with:
+          name: browser-baseline
+          run-id: 52135698179
+          github-token: ${{ github.token }}
+          path: tests/browser/imported-baseline
+      - name: Restore reviewed references
+        if: steps.refs.outputs.missing == 'true'
+        run: |
+          cp -r imported-baseline/specs/baseline.spec.cjs-snapshots specs/
+          cp imported-baseline/package-lock.json .
+          test "$(find specs/baseline.spec.cjs-snapshots -name '*.png' | wc -l)" -eq 6
+          rm -rf imported-baseline
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
       - run: npx playwright install --with-deps
-      - run: npm run baseline
+      - run: npm test -- --update-snapshots=none
+      - name: Commit reviewed references after successful comparison
+        if: steps.refs.outputs.missing == 'true' && github.ref == 'refs/heads/test/progressive-enhancement-baseline'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json specs/baseline.spec.cjs-snapshots
+          git commit -m "Freeze reviewed browser screenshots from run 52135698179"
+          git push origin HEAD:refs/heads/test/progressive-enhancement-baseline
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-baseline
+          name: browser-comparison
           path: |
-            tests/browser/specs/**/*-snapshots/
             tests/browser/playwright-report/
             tests/browser/test-results/
-            tests/browser/package-lock.json
