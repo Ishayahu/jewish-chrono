@@ -34,7 +34,7 @@ jobs:
                 matrix) url=http://127.0.0.1:8765/christianity/matrix.html ;;
               esac
               lynx -dump -display_charset=UTF-8 -width="$width" "$url" > "text-browser-report/lynx-$page-$width.txt"
-              links -dump -codepage UTF-8 -width "$width" "$url" > "text-browser-report/links-$page-$width.txt"
+              links -dump -dump-codepage UTF-8 -width "$width" "$url" > "text-browser-report/links-$page-$width.txt"
             done
           done
           python3 - <<'PY'
@@ -42,7 +42,10 @@ jobs:
           import json
           report = []
           for p in sorted(Path('text-browser-report').glob('*-*-*.txt')):
-              text = p.read_text(encoding='utf-8')
+              try:
+                  text = p.read_text(encoding='utf-8')
+              except UnicodeDecodeError as exc:
+                  raise RuntimeError(f'Invalid UTF-8 in {p}') from exc
               expected = 'Граф христианских расколов' if '-graph-' in p.name else 'Матрица богословских вопросов'
               normalized = ' '.join(text.split())
               assert expected in normalized, f'Missing page heading: {p}'
