@@ -1,0 +1,11 @@
+{
+  "name": "jewish-chrono-browser-tests",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "baseline": "playwright test --update-snapshots"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.51.1"
+  }
+}
