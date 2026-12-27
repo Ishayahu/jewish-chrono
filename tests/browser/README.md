@@ -1,0 +1,3 @@
+# Browser regression baseline
+
+Run from this directory: `npm install`, `npx playwright install --with-deps`, `npm run baseline` (initial reference screenshots only), then `npm test`. Commit reviewed reference screenshots and the generated package-lock.json. The tests intercept only the Christianity JSON-LD request with the frozen fixture; production files are not modified. Run on a consistent OS/browser/font environment. Initial snapshots must be reviewed before enabling a blocking CI gate. No-JS/CSS and text-browser coverage are later steps; current known missing static content is not yet a passing requirement.
