@@ -1,0 +1,30 @@
+name: Browser baseline
+on:
+  push:
+    branches: [test/progressive-enhancement-baseline]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: tests/browser
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npx playwright install --with-deps
+      - run: npm run baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-baseline
+          path: |
+            tests/browser/specs/**/*-snapshots/
+            tests/browser/playwright-report/
+            tests/browser/test-results/
+            tests/browser/package-lock.json
