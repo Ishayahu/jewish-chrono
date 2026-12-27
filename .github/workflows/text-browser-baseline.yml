@@ -34,7 +34,7 @@ jobs:
                 matrix) url=http://127.0.0.1:8765/christianity/matrix.html ;;
               esac
               lynx -dump -display_charset=UTF-8 -width="$width" "$url" > "text-browser-report/lynx-$page-$width.txt"
-              links -dump -dump-codepage UTF-8 -width "$width" "$url" > "text-browser-report/links-$page-$width.txt"
+              links -dump -codepage UTF-8 -html-tables 0 -width "$width" "$url" > "text-browser-report/links-$page-$width.txt"
             done
           done
           python3 - <<'PY'
@@ -43,7 +43,14 @@ jobs:
           report = []
           for p in sorted(Path('text-browser-report').glob('*-*-*.txt')):
               try:
-                  text = p.read_text(encoding='utf-8')
+                  raw = p.read_bytes()
+                  # Links can emit legacy single-byte table borders even in UTF-8 mode.
+                  text = raw.decode('utf-8', errors='surrogateescape')
+                  legacy = [ord(c)-0xdc00 for c in text if 0xdc80 <= ord(c) <= 0xdcff]
+                  if legacy:
+                      assert p.name.startswith('links-') and all(0xb0 <= b <= 0xdf for b in legacy), (p, legacy)
+                      text = ''.join(bytes([ord(c)-0xdc00]).decode('cp437') if 0xdc80 <= ord(c) <= 0xdcff else c for c in text)
+                      p.write_text(text, encoding='utf-8')
               except UnicodeDecodeError as exc:
                   raise RuntimeError(f'Invalid UTF-8 in {p}') from exc
               expected = 'Граф христианских расколов' if '-graph-' in p.name else 'Матрица богословских вопросов'
