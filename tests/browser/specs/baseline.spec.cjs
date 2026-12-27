@@ -10,7 +10,7 @@ for (const [pagePath, selector, name] of [['/christianity/','#graph','graph'],['
     await page.goto(pagePath);
     const content = page.locator(selector);
     await expect(content).not.toHaveText('Загрузка…');
-    await expect(content.locator('svg, table').first()).toBeVisible();
+    await expect(content.locator(name === 'graph' ? 'ul.tree' : 'table').first()).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(errors).toEqual([]);
     await expect(page).toHaveScreenshot(name+'.png',{animations:'disabled',fullPage:true});
